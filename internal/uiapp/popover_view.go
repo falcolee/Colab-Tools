@@ -100,6 +100,8 @@ func (p *PopoverUI) renderHeader(c *ui.Context, pal Palette) {
 				switch sessVariant {
 				case core.H3VariantOriginal:
 					shortV = "H3 原版"
+				case core.H3VariantUltra:
+					shortV = "H3 Ultra"
 				case core.H3VariantFlashGGUF:
 					shortV = "H3 GGUF"
 				case core.H3VariantCustom:

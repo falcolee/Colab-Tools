@@ -28,6 +28,11 @@ func LookPathContext(ctx context.Context, r Runner, name string) (string, error)
 
 const discoverTool = `
 name=$1
+if [ "$name" = colab ] && [ -n "$2" ]; then
+    if [ -f "$2" ] && [ -x "$2" ]; then printf '%s\n' "$2"; exit 0; fi
+    printf '指定的 colab 路径不存在或不可执行：%s\n' "$2" >&2
+    exit 1
+fi
 found=$(command -v "$name" 2>/dev/null) || found=
 if [ -n "$found" ] && [ -f "$found" ] && [ -x "$found" ]; then
     case "$found" in /*) printf '%s\n' "$found";; *) printf '%s/%s\n' "$PWD" "$found";; esac
@@ -57,7 +62,10 @@ func (r *OSRunner) LookPathContext(ctx context.Context, name string) (string, er
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	res := r.Run(ctx, "/bin/sh", []string{"-c", discoverTool, "colab-tools-discover", name}, RunOptions{Timeout: 15 * time.Second})
+	r.colabPathMu.RLock()
+	configured := r.colabPath
+	r.colabPathMu.RUnlock()
+	res := r.Run(ctx, "/bin/sh", []string{"-c", discoverTool, "colab-tools-discover", name, configured}, RunOptions{Timeout: 15 * time.Second})
 	if res.TimedOut {
 		return "", fmt.Errorf("定位 %s 超时：%w", name, context.DeadlineExceeded)
 	}

@@ -62,7 +62,7 @@ When running video models on Google Colab, most of the work outside ComfyUI is g
 1. **An allocated GPU can keep spending Compute Units while idle**
    - **How Colab Tools helps**. It uses deployment status, the ComfyUI queue, and available GPU and CPU load signals to detect idle time. After 10 minutes of confirmed idleness by default, it requests shutdown and rechecks the Colab session list to verify that the managed runtime has stopped.
 2. **Re-installing ComfyUI and uploading bash scripts on every fresh VM gets old fast**
-   - **How Colab Tools helps**: Deployment scripts are built straight into the app and sent to the cloud VM automatically. Pick **H3 Original (31B)**, **H3 Flash (13.7B fast)**, **Lightweight GGUF**, **Custom H3**, **General ComfyUI**, **LLM Proxy**, or **Bare Boot** from the Home task dropdown — all H3 variants share the same 21.5 GB base weights (text encoder + audio/video VAE). You can also bind per-GPU override rules (including separate **A100 High-RAM 80GB** vs **A100 Standard 40GB** matching by actual VRAM).
+   - **How Colab Tools helps**: Deployment scripts are built straight into the app and sent to the cloud VM automatically. Pick **H3 Original (31B FP8)**, **H3 Ultra (31B BF16)**, **H3 Flash (13.7B fast)**, **Lightweight GGUF**, **Custom H3**, **General ComfyUI**, **LLM Proxy**, or **Bare Boot** from the Home task dropdown — all H3 variants share the same 21.5 GB base weights (text encoder + audio/video VAE). You can also bind per-GPU override rules (including separate **A100 High-RAM 80GB** vs **A100 Standard 40GB** matching by actual VRAM).
 3. **Symlinking 20GB+ weights straight from Google Drive FUSE causes stalls and disconnects**
    - **How Colab Tools helps**: When Google Drive is enabled, Colab Tools sequentially copies active H3 base weights onto the VM's fast local NVMe SSD (`rsync -ahW`) with zero double-copy HF downloads, mounts your custom `ColabTools/models/` subfolders zero-copy via `extra_model_paths.yaml`, seeds workflows on boot and backs up changes incrementally to `ColabTools/workflows/` (`flock`-guarded, plus pre-shutdown flush), pre-installs **ComfyUI-Manager v4** + **Workflow Models Downloader** for in-canvas missing model/node downloads, and **writes every finished video clip straight to Drive `outputs/`**. You can also turn Drive off for quick cloud-only trials.
 4. **ComfyUI needs a browser connection to the remote runtime**
@@ -73,7 +73,7 @@ When running video models on Google Colab, most of the work outside ComfyUI is g
 | Task | Manual Google Colab notebook | Notebook with `runtime.unassign()` | Colab Tools desktop app |
 | --- | --- | --- | --- |
 | Select a GPU | Choose a runtime type in the browser | Choose a runtime type in the browser or use your own automation | Queue eligible GPU targets in priority order and try the next choice when needed |
-| Set up MiniMax H3 in ComfyUI | Run setup cells and configure access yourself | Use the notebook's setup cells | Launch a built-in H3 Flash or H3 Original deployment from the app |
+| Set up MiniMax H3 in ComfyUI | Run setup cells and configure access yourself | Use the notebook's setup cells | Launch a built-in H3 Flash, H3 Original or H3 Ultra deployment from the app |
 | Save finished clips | Configure Drive storage or download manually | Save and verify outputs before calling `unassign()` | Write to Drive when mounted, or download from the runtime to the computer |
 | End the runtime after work | Use **Runtime → Disconnect and delete runtime** | Request release when your code reaches the call | Stop the managed runtime after confirmed idleness and verify the stop through the official CLI |
 
@@ -101,16 +101,16 @@ Need a cloud GPU to power your local AI coding tools? Switch the recipe to **大
 
 On Windows, check **Settings → System → About → System type**. On a Mac, open **Apple menu → About This Mac**.
 
-| What you see | v0.3.35 download |
+| What you see | v0.3.37 download |
 | --- | --- |
-| Windows 11 on an x64-based processor | [Windows x64 ZIP](https://github.com/LJMStark/Colab-Tools/releases/download/v0.3.35/Colab-Tools-v0.3.35-Windows-x86_64.zip) |
-| **Chip** shows Apple M1, M2 or another M-series chip | [Apple silicon ZIP (arm64)](https://github.com/LJMStark/Colab-Tools/releases/download/v0.3.35/Colab-Tools-v0.3.35-macOS-arm64.zip) |
-| **Processor** shows Intel | [Intel ZIP (x86_64)](https://github.com/LJMStark/Colab-Tools/releases/download/v0.3.35/Colab-Tools-v0.3.35-macOS-x86_64.zip) |
+| Windows 11 on an x64-based processor | [Windows x64 ZIP](https://github.com/LJMStark/Colab-Tools/releases/download/v0.3.37/Colab-Tools-v0.3.37-Windows-x86_64.zip) |
+| **Chip** shows Apple M1, M2 or another M-series chip | [Apple silicon ZIP (arm64)](https://github.com/LJMStark/Colab-Tools/releases/download/v0.3.37/Colab-Tools-v0.3.37-macOS-arm64.zip) |
+| **Processor** shows Intel | [Intel ZIP (x86_64)](https://github.com/LJMStark/Colab-Tools/releases/download/v0.3.37/Colab-Tools-v0.3.37-macOS-x86_64.zip) |
 
 <!-- Source-build assets expected by the version sync check. Update download links after the Release is published.
-Colab-Tools-v0.3.36-Windows-x86_64.zip
-Colab-Tools-v0.3.36-macOS-arm64.zip
-Colab-Tools-v0.3.36-macOS-x86_64.zip
+Colab-Tools-v0.3.37-Windows-x86_64.zip
+Colab-Tools-v0.3.37-macOS-arm64.zip
+Colab-Tools-v0.3.37-macOS-x86_64.zip
 -->
 
 **Windows installation**
@@ -166,7 +166,7 @@ Yes. Windows requires Windows 11 x64, WSL 2, and Ubuntu 24.04. The Mac app suppo
 
 ### How do I run MiniMax H3 or H3 Flash in ComfyUI on Google Colab?
 
-Bind your Google account in Colab Tools, select H3 Flash or H3 Original on Home, and start the runtime. Authorize Drive if you want cloud backup. When setup finishes, open ComfyUI from the app and use the starter workflow to submit your first job. [First H3 clip walkthrough](https://colab.tools/en/guide/).
+Bind your Google account in Colab Tools, select H3 Flash, H3 Original or H3 Ultra on Home, and start the runtime. Authorize Drive if you want cloud backup. When setup finishes, open ComfyUI from the app and use the starter workflow to submit your first job. [First H3 clip walkthrough](https://colab.tools/en/guide/).
 
 ### Who charges for Google Colab Compute Units?
 

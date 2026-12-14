@@ -167,3 +167,34 @@ func TestLoadAppSettingsPreservesDefaultsForOmittedKeys(t *testing.T) {
 		t.Errorf("omitted backgroundRefreshSeconds invalid: %d", loaded.BackgroundRefreshSeconds)
 	}
 }
+
+// Ultra is a copy of the 31B Original tier with BF16 weights, so every place that gates the
+// high-tier H3 pool must accept it. Missing one would silently offer Ultra a card it cannot run.
+func TestUltraVariantSharesHighTierGating(t *testing.T) {
+	for _, variant := range []H3Variant{H3VariantOriginal, H3VariantUltra} {
+		acc := NewDefaultAccountProfile("t", "t@example.com", TierAIUltra, AuthSystemDefaultOAuth2)
+		acc.DeployRecipe = RecipeH3Video
+		acc.EnableLLMModule = false
+		acc.H3Variant = variant
+		if !acc.IsHighTierH3() {
+			t.Fatalf("%s: IsHighTierH3() = false, want true", variant)
+		}
+		for _, opt := range []AcceleratorOption{AccL4, AccT4, AccA100Std} {
+			if IsProfileCompatibleWithAccelerator(acc, opt) {
+				t.Fatalf("%s accepted small-VRAM card %s", variant, opt)
+			}
+		}
+		for _, opt := range []AcceleratorOption{AccG4, AccH100, AccA100High} {
+			if !IsProfileCompatibleWithAccelerator(acc, opt) {
+				t.Fatalf("%s rejected high-tier card %s", variant, opt)
+			}
+		}
+	}
+
+	acc := NewDefaultAccountProfile("t", "t@example.com", TierAIUltra, AuthSystemDefaultOAuth2)
+	acc.DeployRecipe = RecipeH3Video
+	acc.H3Variant = H3VariantFlash
+	if acc.IsHighTierH3() {
+		t.Fatal("flash must not be treated as a high-tier 31B variant")
+	}
+}

@@ -38,7 +38,16 @@ type Runner interface {
 }
 
 // OSRunner executes commands on the host OS.
-type OSRunner struct{}
+type OSRunner struct {
+	colabPathMu sync.RWMutex
+	colabPath   string
+}
+
+func (r *OSRunner) SetColabPath(path string) {
+	r.colabPathMu.Lock()
+	defer r.colabPathMu.Unlock()
+	r.colabPath = path
+}
 
 func NewOSRunner() *OSRunner {
 	return &OSRunner{}

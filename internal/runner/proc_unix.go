@@ -59,6 +59,11 @@ func CommandContext(ctx context.Context, name string, args []string, extra map[s
 func userToolDirs() []string {
 	home, _ := os.UserHomeDir()
 	dirs := []string{filepath.Join(home, ".local", "bin"), filepath.Join(home, ".cargo", "bin"), "/opt/homebrew/bin", "/usr/local/bin"}
+	pyenvRoot := os.Getenv("PYENV_ROOT")
+	if pyenvRoot == "" {
+		pyenvRoot = filepath.Join(home, ".pyenv")
+	}
+	dirs = append(dirs, filepath.Join(pyenvRoot, "shims"))
 	if runtime.GOOS == "darwin" && runtime.GOARCH == "amd64" {
 		return append([]string{IntelCLIBinDir()}, dirs...)
 	}

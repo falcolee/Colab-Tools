@@ -25,7 +25,7 @@ import (
 	"github.com/egoist/mygo"
 )
 
-const AppVersion = "0.3.36"
+const AppVersion = "0.3.37"
 
 var errSSHTunnelStarting = errors.New("本机加密通道正在建立中，请稍候")
 
@@ -47,12 +47,14 @@ type deployWatchHandle struct {
 
 // ViewStateSnapshot provides a lock-safe snapshot of Service UI state for concurrent rendering.
 type ViewStateSnapshot struct {
+	ColabPath              string
 	SelectedSection        MainSection
 	ShowingOnboarding      bool
 	OnboardingStep         int
 	ThemePreference        string
 	StatusBarMode          core.StatusBarDisplayMode
 	EnableNotifications    bool
+	AllowLANAccess         bool
 	AutoCheckUpdates       bool
 	ProvisionProxyURL      string
 	ProvisionProxyHasAuth  bool
@@ -174,7 +176,7 @@ type Service struct {
 	comfyTunnelWaitTimeout  time.Duration
 	comfyRetryPause         time.Duration
 	tempOutputGraceDuration time.Duration
-	sshStarter              func(r *runner.OSRunner, profile core.AccountProfile, localPort, remotePort int, adcPath string) (*exec.Cmd, *tunnelStderrBuffer, error)
+	sshStarter              func(r *runner.OSRunner, profile core.AccountProfile, bindHost string, localPort, remotePort int, adcPath string) (*exec.Cmd, *tunnelStderrBuffer, error)
 	terminalOpener          func(shellCmd string) error
 	revealFileFn            func(localPath string)
 	downloadBaseDir         string
@@ -324,6 +326,7 @@ func NewService(skipBootstrap bool) *Service {
 			s.Settings.SelectedAccountID = s.Settings.Accounts[0].ID
 		}
 	}
+	r.SetColabPath(s.Settings.ColabPath)
 	return s
 }
 
@@ -774,12 +777,14 @@ func (s *Service) ViewState() ViewStateSnapshot {
 		lastCheckCopy = &t
 	}
 	return ViewStateSnapshot{
+		ColabPath:              s.Settings.ColabPath,
 		SelectedSection:        s.SelectedSection,
 		ShowingOnboarding:      s.ShowingOnboarding,
 		OnboardingStep:         s.OnboardingStep,
 		ThemePreference:        s.Settings.ThemePreference,
 		StatusBarMode:          s.Settings.StatusBarMode,
 		EnableNotifications:    s.Settings.EnableNotifications,
+		AllowLANAccess:         s.selectedAccountAllowLANAccessLocked(),
 		AutoCheckUpdates:       s.Settings.AutoCheckUpdates,
 		ProvisionProxyURL:      s.Settings.ProvisionProxyURL,
 		ProvisionProxyHasAuth:  s.Settings.ProvisionProxyHasAuth,
@@ -1042,4 +1047,40 @@ func (s *Service) accountByID(id string) (core.AccountProfile, bool) {
 		return cloneAccountProfile(s.Settings.Accounts[idx]), true
 	}
 	return core.AccountProfile{}, false
+}
+
+// selectedAccountAllowLANAccessLocked reports the LAN-bind switch for the account shown in the UI.
+// Caller must hold at least a read lock.
+func (s *Service) selectedAccountAllowLANAccessLocked() bool {
+	if idx := s.findAccountIndexLocked(s.Settings.SelectedAccountID); idx >= 0 {
+		return s.Settings.Accounts[idx].AllowLANAccess
+	}
+	if len(s.Settings.Accounts) > 0 {
+		return s.Settings.Accounts[0].AllowLANAccess
+	}
+	return false
+}
+
+// SetAccountLANAccess toggles the LAN bind for one account. Rebuilding the tunnel drops the
+// current listener because an SSH -L bind address cannot change in place.
+func (s *Service) SetAccountLANAccess(accountID string, enabled bool) {
+	s.UpdateSettings(func(st *core.AppSettings) {
+		if idx := s.findAccountIndexLocked(accountID); idx >= 0 {
+			st.Accounts[idx].AllowLANAccess = enabled
+		}
+	})
+	s.StopSSHTunnel(accountID)
+	if enabled {
+		port := 8188
+		if acc, ok := s.accountByID(accountID); ok && acc.LocalSSHTunnelPort >= 1024 {
+			port = acc.LocalSSHTunnelPort
+		}
+		if url := lanShareURL(port); url != "" {
+			s.ShowToast("已允许局域网访问，重新点「开 ComfyUI」后手机可打开 " + url)
+			return
+		}
+		s.ShowToast("已允许局域网访问，但没找到可用的局域网地址；请确认已连上 Wi-Fi 后重新点「开 ComfyUI」")
+		return
+	}
+	s.ShowToast("已关闭局域网访问，重新点「开 ComfyUI」后仅本机可连")
 }

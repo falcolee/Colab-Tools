@@ -17,17 +17,17 @@ import (
 // checkIncompatibleA100ForH3Original guards against launching 31B H3 Original on an A100 whose VRAM is measured <64GB or unknown,
 // regardless of whether the deployment came from default settings, a GPU override rule, or manual DeployNow.
 func checkIncompatibleA100ForH3Original(deployAcc core.AccountProfile, hwProbe string, vramTotalMB int, actualOpt core.AcceleratorOption) (bool, string) {
-	if deployAcc.DeployRecipe != core.RecipeH3Video || deployAcc.H3Variant != core.H3VariantOriginal || deployAcc.EnableLLMModule {
+	if !deployAcc.IsHighTierH3() || deployAcc.EnableLLMModule {
 		return false, ""
 	}
 	if !strings.Contains(strings.ToUpper(hwProbe), "A100") {
 		return false, ""
 	}
 	if vramTotalMB > 0 && vramTotalMB < 64000 {
-		return true, fmt.Sprintf("当前分到的是 A100 %.0fGB（不足以运行 31B H3 原版所需的 80GB 显存），已暂停自动部署；可点下方改用轻量 GGUF，或立即关机止损。", float64(vramTotalMB)/1024.0)
+		return true, fmt.Sprintf("当前分到的是 A100 %.0fGB（不足以运行 31B H3 所需的 80GB 显存），已暂停自动部署；可点下方改用轻量 GGUF，或立即关机止损。", float64(vramTotalMB)/1024.0)
 	}
 	if actualOpt == core.AccA100Std || vramTotalMB == 0 {
-		return true, "当前分到的是 A100，但未能确认是否为 80GB 显存；为防止 31B 原版爆显存已暂停自动部署，可点下方改用轻量 GGUF，或立即关机止损。"
+		return true, "当前分到的是 A100，但未能确认是否为 80GB 显存；为防止 31B 爆显存已暂停自动部署，可点下方改用轻量 GGUF，或立即关机止损。"
 	}
 	return false, ""
 }
@@ -98,7 +98,7 @@ func (s *Service) handlePostAllocation(acc core.AccountProfile, hardware string,
 	if matchedRule == nil && core.ShouldCrossModelDowngrade(acc, hwProbe) {
 		downgraded = true
 		deployAcc.H3Variant = core.H3VariantFlashGGUF
-	} else if matchedRule != nil && acc.DeployRecipe == core.RecipeH3Video && acc.H3Variant == core.H3VariantOriginal && deployAcc.DeployRecipe == core.RecipeH3Video && deployAcc.H3Variant == core.H3VariantFlashGGUF {
+	} else if matchedRule != nil && acc.IsHighTierH3() && deployAcc.DeployRecipe == core.RecipeH3Video && deployAcc.H3Variant == core.H3VariantFlashGGUF {
 		downgraded = true
 	}
 

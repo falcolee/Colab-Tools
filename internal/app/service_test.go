@@ -38,7 +38,7 @@ func TestSSHRejectsUnknownAccountAuthentication(t *testing.T) {
 			t.Fatalf("terminal accepted unknown account authentication (reuse=%v)", reuse)
 		}
 	}
-	if _, _, err := startSSHTunnelProcess(nil, profile, 8188, 8188, ""); err == nil {
+	if _, _, err := startSSHTunnelProcess(nil, profile, "127.0.0.1", 8188, 8188, ""); err == nil {
 		t.Fatal("tunnel accepted unknown account authentication")
 	}
 }
@@ -1198,7 +1198,7 @@ exit 0
 	}
 	svcComfy.comfyTunnelWaitTimeout = 60 * time.Millisecond
 	svcComfy.comfyRetryPause = 10 * time.Millisecond
-	svcComfy.sshStarter = func(_ *runner.OSRunner, _ core.AccountProfile, _ int, _ int, _ string) (*exec.Cmd, *tunnelStderrBuffer, error) {
+	svcComfy.sshStarter = func(_ *runner.OSRunner, _ core.AccountProfile, _ string, _ int, _ int, _ string) (*exec.Cmd, *tunnelStderrBuffer, error) {
 		buf := &tunnelStderrBuffer{}
 		_, _ = buf.Write([]byte("Already-active SSH session (HTTP 429)"))
 		cmd := exec.Command("sh", "-c", "exit 1")
@@ -1424,7 +1424,7 @@ func TestOpenWorkloadWebUIAutoSSHTunnel(t *testing.T) {
 		lnMu.Unlock()
 	}()
 
-	svc.sshStarter = func(_ *runner.OSRunner, _ core.AccountProfile, localPort, _ int, _ string) (*exec.Cmd, *tunnelStderrBuffer, error) {
+	svc.sshStarter = func(_ *runner.OSRunner, _ core.AccountProfile, _ string, localPort, _ int, _ string) (*exec.Cmd, *tunnelStderrBuffer, error) {
 		ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", localPort))
 		if err != nil {
 			return nil, nil, err

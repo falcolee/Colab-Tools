@@ -5,6 +5,7 @@ package runner
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,6 +18,7 @@ func TestToolDiscoveryCustomInstallDirectories(t *testing.T) {
 		t.Run(manager, func(t *testing.T) {
 			home := t.TempDir()
 			t.Setenv("HOME", home)
+			t.Setenv("PYENV_ROOT", "")
 			t.Setenv("XDG_DATA_HOME", filepath.Join(home, "data"))
 			t.Setenv("PATH", "/usr/bin:/bin")
 			bins := filepath.Join(home, ".local", "bin")
@@ -64,6 +66,7 @@ func TestToolDiscoveryMissingAndDeadline(t *testing.T) {
 	}
 	t.Setenv("PATH", dir)
 	t.Setenv("HOME", dir)
+	t.Setenv("PYENV_ROOT", "")
 	_, err = r.LookPathContext(ctx, "colab")
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled: %v", err)
@@ -73,9 +76,42 @@ func TestToolDiscoveryMissingAndDeadline(t *testing.T) {
 	}
 }
 
+func TestToolDiscoveryPyenvWithoutShellPATH(t *testing.T) {
+	for _, custom := range []bool{false, true} {
+		t.Run(fmt.Sprint(custom), func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("PATH", "/usr/bin:/bin")
+			t.Setenv("PYENV_ROOT", "")
+			root := filepath.Join(home, ".pyenv")
+			if custom {
+				root = filepath.Join(home, "custom pyenv")
+				t.Setenv("PYENV_ROOT", root)
+			}
+			dir := filepath.Join(root, "shims")
+			if err := os.MkdirAll(dir, 0700); err != nil {
+				t.Fatal(err)
+			}
+			want := filepath.Join(dir, "colab")
+			if err := os.WriteFile(want, []byte("#!/bin/sh\nprintf 'Version: 0.8.1\\n'\n"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			r := NewOSRunner()
+			got, err := r.LookPathContext(t.Context(), "colab")
+			if err != nil || got != want {
+				t.Fatalf("got %q, %v; want %q", got, err, want)
+			}
+			if res := r.Run(t.Context(), got, []string{"version"}, RunOptions{}); res.ExitCode != 0 || !strings.Contains(res.Stdout, "0.8.1") {
+				t.Fatalf("pyenv CLI failed: %+v", res)
+			}
+		})
+	}
+}
+
 func TestDiscoveryChecksCargoAndKeepsShellDataQuoted(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("PYENV_ROOT", "")
 	t.Setenv("PATH", "/usr/bin:/bin")
 	dir := filepath.Join(home, ".cargo", "bin")
 	if err := os.MkdirAll(dir, 0700); err != nil {

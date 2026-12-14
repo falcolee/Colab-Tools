@@ -3,6 +3,17 @@
 All notable changes to **Colab Tools** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.3.37] - 2026-12-14
+
+### Added
+- **新增「H3 Ultra (31B · BF16)」任务方案**：与原版 31B 共用 pruned 架构，主模型改用 `minimax_h3_fl2va_pruned_bf16`（37.46 GiB）与 `qwen3vl_32b_minimax_h3_int8_convrot` 文本编码器（25.28 GiB），不做 8-bit 量化，画质最接近未裁剪的 33B 原版。部署前硬校验 ≥70 GB 显存与 ≥115 GB 内部盘，不达标直接中止并提示改用 FP8 档，不在云端跑一半才爆盘。
+- **可选 SeedVR2 视频超分**：Ultra 专属开关（`H3_ULTRA_UPSCALE`），默认关闭——7B 超分模型额外约 10 GB 下载且加载后与主模型争显存，因此只在用户显式勾选时安装其自定义节点与依赖。
+- **本机加密通道可选局域网访问**：新增账号级 `AllowLANAccess`，开启后 `ssh -L` 绑定 `0.0.0.0`，手机、平板、同 Wi-Fi 的其他电脑可直接打开 ComfyUI。默认仍为 `127.0.0.1` 回环，因为该画布无密码，开启即等于把操作权与产出交给整个局域网。云端部署模板仍强制 `--listen 127.0.0.1`，公网不可达。
+
+### Refactored
+- **31B 高低配判定收敛为单一谓词 `IsHighTierH3()`**：原本散落在显存兼容性、跨模型降级、三处排队目标、两处保底策略、队列校验与旧配置迁移里的 `H3Variant == H3VariantOriginal` 判断统一收口，新增 Ultra 档位无需复制这些分支。
+- **端口可用性探测按绑定地址校验**：macOS 下 `0.0.0.0` 通配绑定可与既有 `127.0.0.1` 监听共存，原实现会误判端口空闲导致 `ssh -L` 配合 `ExitOnForwardFailure=yes` 直接退出；现在局域网模式要求两个地址均空闲。
+
 ## [0.3.36] - 2026-12-07
 
 ### Refactored & Fixed

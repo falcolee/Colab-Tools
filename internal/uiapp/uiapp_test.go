@@ -340,7 +340,7 @@ func TestMainConsoleInteractionsAndAllTabs(t *testing.T) {
 	if err := idleTester.Click("切换任务方案"); err != nil {
 		t.Fatalf("open task picker for H3 原版 failed: %v", err)
 	}
-	if err := idleTester.Click("H3 原版 (31B)"); err != nil {
+	if err := idleTester.Click("H3 原版 (31B · FP8)"); err != nil {
 		t.Fatalf("click H3 原版 failed: %v", err)
 	}
 	if acc, _ := idleSvc.SelectedAccount(); acc.H3Variant != core.H3VariantOriginal {
@@ -509,12 +509,16 @@ func TestMainConsoleInteractionsAndAllTabs(t *testing.T) {
 	if err := tt.Click("设置"); err != nil {
 		t.Fatalf("click tab 设置 failed: %v", err)
 	}
+	if !tt.HasText("colab 路径（可选）") || !tt.HasText("保存并检测") {
+		t.Fatal("missing manual colab path controls in settings")
+	}
 	if err := tt.Click("展开高级参数 ▾"); err != nil {
 		t.Fatalf("click 展开高级参数 ▾ failed: %v", err)
 	}
 	if !tt.HasText("Drive 成片目录") || !tt.HasText("Drive 模型目录") || !tt.HasText("换机自动恢复自定义节点快照") {
 		t.Fatalf("expected Drive & snapshot settings in advanced section: %q", tt.Texts())
 	}
+	tt.Scroll(1000, 650, 0, 250)
 	if err := tt.Click("换机自动恢复自定义节点快照"); err != nil {
 		t.Fatalf("click 换机自动恢复自定义节点快照 failed: %v", err)
 	}
@@ -550,6 +554,9 @@ func TestMainConsoleInteractionsAndAllTabs(t *testing.T) {
 	obUI := uiapp.NewMainUI(obSvc)
 	obUI.ForceTheme = "dark"
 	obTester := ui.NewTester(obUI.View, 1160, 720)
+	if !obTester.HasText("colab 路径（可选）") || !obTester.HasText("保存并检测") {
+		t.Fatal("missing manual colab path controls in onboarding")
+	}
 	if !obTester.HasText("欢迎使用 Colab Tools") || !obTester.HasText("一键安装 google-colab-cli") || !obTester.HasText("2. 绑定 Google 账号") {
 		t.Fatalf("missing onboarding elements: %q", obTester.Texts())
 	}
@@ -1445,7 +1452,7 @@ func TestTaskPickerPopoverRenderAndSelection(t *testing.T) {
 	m.ForceTheme = "dark"
 	m.ShowTaskPicker = true
 	tt := ui.NewTester(m.View, 1160, 760)
-	for _, want := range []string{"视频创作（ComfyUI）", "大模型与编程代理", "其他", "H3 Flash 极速版", "H3 原版 (31B)", "轻量 GGUF", "自定义 H3", "通用 ComfyUI", "大模型代理", "纯开机"} {
+	for _, want := range []string{"视频创作（ComfyUI）", "大模型与编程代理", "其他", "H3 Flash 极速版", "H3 原版 (31B · FP8)", "H3 Ultra (31B · BF16)", "轻量 GGUF", "自定义 H3", "通用 ComfyUI", "大模型代理", "纯开机"} {
 		if !tt.HasText(want) {
 			t.Fatalf("missing %q in open task picker popover: %q", want, tt.Texts())
 		}

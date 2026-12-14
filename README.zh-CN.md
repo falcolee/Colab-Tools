@@ -62,7 +62,7 @@ Colab Tools（`colab.tools`，开源仓库 `LJMStark/Colab-Tools`）由 LJMStark
 1. **已分配的付费显卡在空闲时仍可能扣点**
    - **Colab Tools 怎么帮**。应用根据部署进度、ComfyUI 队列及可用的 GPU 和 CPU 负载信号判断空闲。默认确认空闲满 10 分钟后发起关机，并重新查询 Colab 会话列表，核实受管算力实例是否已停止。
 2. **每次换新机器都要重新装环境、写脚本、传网盘，太折腾**
-   - **Colab Tools 怎么帮**：启动脚本直接内置在软件里，开机自动送上去装。主页「当前任务」卡片通过分组菜单随选 **H3 Flash 极速版**、**H3 原版 (31B)**、**轻量 GGUF**、**大模型代理** 以及进阶的 **自定义 H3 / 通用 ComfyUI / 纯开机**；所有 H3 版本共用同一份 **21.5 GB 通用底座**，换版本不用重下；还支持「按抢到的显卡切换配置」（细分 **A100 高配 80GB** 与 **A100 标准 40GB**，按实测显存自动分流）。
+   - **Colab Tools 怎么帮**：启动脚本直接内置在软件里，开机自动送上去装。主页「当前任务」卡片通过分组菜单随选 **H3 Flash 极速版**、**H3 原版 (31B · FP8)**、**H3 Ultra (31B · BF16)**、**轻量 GGUF**、**大模型代理** 以及进阶的 **自定义 H3 / 通用 ComfyUI / 纯开机**；所有 H3 版本共用同一份 **21.5 GB 通用底座**，换版本不用重下；还支持「按抢到的显卡切换配置」（细分 **A100 高配 80GB** 与 **A100 标准 40GB**，按实测显存自动分流）。
 3. **直接拿软链接挂 Google Drive 读几十 GB 大模型，慢到卡死还动不动掉盘**
    - **Colab Tools 怎么帮**：聪明分工——有 Google Drive 时，开机先把 H3 底座与主权重按需顺序拷到云端本地高速盘（并消除 HF 下载双倍占盘），你放进 `ColabTools/models/` 里的其他模型通过 `extra_model_paths.yaml` 零拷贝直挂立即可见；工作流开机从 `ColabTools/workflows/` 拷入本地高速盘，运行期加锁单向增量备份回 Drive 并在关机前冲刷落盘，同时预装官方 **ComfyUI-Manager v4** 与画布内服务端补模插件，**每生成完一条视频立刻自动写进 Drive 的 `outputs` 文件夹**。不想绑 Drive 也能直接纯云端试跑。
 4. **需要从本地浏览器打开云端 ComfyUI**
@@ -73,7 +73,7 @@ Colab Tools（`colab.tools`，开源仓库 `LJMStark/Colab-Tools`）由 LJMStark
 | 任务 | 手动操作 Google Colab 笔记本 | 在笔记本中调用 `runtime.unassign()` | Colab Tools 桌面应用 |
 | --- | --- | --- | --- |
 | 选择显卡 | 在网页中选择算力实例类型 | 在网页选择，或自行编写自动化逻辑 | 按顺位排队申请账号可用的目标显卡，缺货时尝试下一档 |
-| 在 ComfyUI 部署 MiniMax H3 | 运行安装单元格并自行配置访问方式 | 使用笔记本中的安装单元格 | 从应用启动内置 H3 Flash 或 H3 原版部署方案 |
+| 在 ComfyUI 部署 MiniMax H3 | 运行安装单元格并自行配置访问方式 | 使用笔记本中的安装单元格 | 从应用启动内置 H3 Flash、H3 原版或 H3 Ultra 部署方案 |
 | 保存成片 | 配置 Google Drive 存储或手动下载 | 调用 `unassign()` 前先保存并核对文件 | Drive 挂载成功后可自动存片，也可从算力实例下载到本机 |
 | 跑完后关机 | 选「代码执行程序 → 断开连接并删除运行时」 | 代码执行到该调用时请求释放当前算力实例 | 确认空闲后关停受管算力实例，并通过官方工具复查 |
 
@@ -103,14 +103,14 @@ Windows 用户打开「设置 → 系统 → 系统信息」查看系统类型�
 
 | 电脑类型 | v0.3.35 安装包 |
 | --- | --- |
-| Windows 11，基于 x64 的处理器 | [下载 Windows x64 版 ZIP](https://github.com/LJMStark/Colab-Tools/releases/download/v0.3.35/Colab-Tools-v0.3.35-Windows-x86_64.zip) |
-| 「芯片」显示 Apple M1、M2 等 M 系列型号 | [下载 Apple 芯片版 ZIP（arm64）](https://github.com/LJMStark/Colab-Tools/releases/download/v0.3.35/Colab-Tools-v0.3.35-macOS-arm64.zip) |
-| 「处理器」显示 Intel | [下载 Intel 版 ZIP（x86_64）](https://github.com/LJMStark/Colab-Tools/releases/download/v0.3.35/Colab-Tools-v0.3.35-macOS-x86_64.zip) |
+| Windows 11，基于 x64 的处理器 | [下载 Windows x64 版 ZIP](https://github.com/LJMStark/Colab-Tools/releases/download/v0.3.37/Colab-Tools-v0.3.37-Windows-x86_64.zip) |
+| 「芯片」显示 Apple M1、M2 等 M 系列型号 | [下载 Apple 芯片版 ZIP（arm64）](https://github.com/LJMStark/Colab-Tools/releases/download/v0.3.37/Colab-Tools-v0.3.37-macOS-arm64.zip) |
+| 「处理器」显示 Intel | [下载 Intel 版 ZIP（x86_64）](https://github.com/LJMStark/Colab-Tools/releases/download/v0.3.37/Colab-Tools-v0.3.37-macOS-x86_64.zip) |
 
 <!-- 源码构建产物文件名用于版本同步检查。Release 发布后更新上方下载链接。
-Colab-Tools-v0.3.36-Windows-x86_64.zip
-Colab-Tools-v0.3.36-macOS-arm64.zip
-Colab-Tools-v0.3.36-macOS-x86_64.zip
+Colab-Tools-v0.3.37-Windows-x86_64.zip
+Colab-Tools-v0.3.37-macOS-arm64.zip
+Colab-Tools-v0.3.37-macOS-x86_64.zip
 -->
 
 **Windows 安装**
@@ -170,7 +170,7 @@ chmod +x scripts/package.sh
 
 ### 如何在 Google Colab 的 ComfyUI 中运行 MiniMax H3 或 H3 Flash？
 
-在 Colab Tools 里绑定 Google 账号，在主页选 H3 Flash 或 H3 原版并开机。需要云端备份时授权 Google Drive。部署完成后，从应用打开 ComfyUI，用起步工作流提交第一段视频。参见 [生成第一段 H3 视频的操作指南](https://colab.tools/guide/)。
+在 Colab Tools 里绑定 Google 账号，在主页选 H3 Flash、H3 原版或 H3 Ultra 并开机。需要云端备份时授权 Google Drive。部署完成后，从应用打开 ComfyUI，用起步工作流提交第一段视频。参见 [生成第一段 H3 视频的操作指南](https://colab.tools/guide/)。
 
 ### Google Colab 的 Compute Units 由谁计费？
 

@@ -83,7 +83,7 @@ trap 'exit 143' TERM
 	return cmd, false, nil
 }
 
-func startSSHTunnelProcess(r *runner.OSRunner, profile core.AccountProfile, localPort, remotePort int, adcPath string) (*exec.Cmd, *tunnelStderrBuffer, error) {
+func startSSHTunnelProcess(r *runner.OSRunner, profile core.AccountProfile, bindHost string, localPort, remotePort int, adcPath string) (*exec.Cmd, *tunnelStderrBuffer, error) {
 	auth, err := colab.AuthArgs(context.Background(), profile)
 	if err != nil {
 		return nil, nil, err
@@ -110,7 +110,7 @@ func startSSHTunnelProcess(r *runner.OSRunner, profile core.AccountProfile, loca
 	// Session-isolated ControlMaster allows opening an interactive cloud terminal over the same single SSH session without HTTP 429.
 	sshArgs := []string{
 		"-N",
-		"-L", fmt.Sprintf("127.0.0.1:%d:127.0.0.1:%d", localPort, remotePort),
+		"-L", fmt.Sprintf("%s:%d:127.0.0.1:%d", bindHost, localPort, remotePort),
 	}
 	if keyPath != "" {
 		sshArgs = append(sshArgs, "-i", keyPath)

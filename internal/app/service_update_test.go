@@ -293,7 +293,7 @@ func TestHotUpgradeHandoverVideoSSHTunnelReconnectsSamePortWithoutBrowserPopup(t
 			_ = tunnelLn.Close()
 		}
 	})
-	svc2.sshStarter = func(_ *runner.OSRunner, _ core.AccountProfile, localPort, _ int, _ string) (*exec.Cmd, *tunnelStderrBuffer, error) {
+	svc2.sshStarter = func(_ *runner.OSRunner, _ core.AccountProfile, _ string, localPort, _ int, _ string) (*exec.Cmd, *tunnelStderrBuffer, error) {
 		ln, lerr := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", localPort))
 		if lerr != nil {
 			return nil, nil, lerr

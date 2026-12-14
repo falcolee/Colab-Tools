@@ -51,6 +51,8 @@ type MainUI struct {
 	ShowAddAccPanel bool
 
 	// Drafts for editable text fields
+	ColabPathDraft            string
+	ColabPathDraftSynced      bool
 	CCSwitchNameDraft         string
 	DriveScriptDraft          string
 	RemotePortDraft           string
@@ -944,7 +946,7 @@ func (m *MainUI) renderStatusPage(c *ui.Context, pal Palette) {
 						m.Svc.SetSection(app.SectionSettings)
 					})
 				default:
-					isH3Orig := acc.DeployRecipe == core.RecipeH3Video && acc.H3Variant == core.H3VariantOriginal
+					isH3Orig := acc.IsHighTierH3()
 					isShortage := rt.LastAllocHadShortage || strings.Contains(rt.LastError, "无货") || strings.Contains(rt.LastError, "没货") || strings.Contains(rt.LastError, "503")
 					if isH3Orig {
 						SmallActionButton(c, pal, "改用 L4 轻量版", &pal.Emerald, !vs.CLIInstalled, func() {

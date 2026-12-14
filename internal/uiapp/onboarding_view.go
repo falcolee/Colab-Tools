@@ -121,6 +121,7 @@ func (m *MainUI) onboardingStep1Doctor(c *ui.Context, pal Palette) {
 			cliDetail = formatCLIStatusDetail(vs.CLIInstalled, env, "已安装", "未检测到 colab 命令，可点击下方按钮自动为你安装")
 		}
 		m.doctorRow(c, pal, "官方 google-colab-cli", vs.CLIInstalled, cliDetail)
+		m.renderColabPathInput(c, pal)
 
 		if env.RecommendedMethod != doctor.MethodIntelMac {
 			pkgOK := env.UVPath != "" || env.PipxPath != "" || env.BrewPath != ""
@@ -243,6 +244,35 @@ func (m *MainUI) doctorRow(c *ui.Context, pal Palette, title string, ok bool, de
 			ui.Text(c, detail).FontSize(12).TextColor(pal.TextMuted)
 		})
 		StatusPill(c, pal, &dotCol, badgeText)
+	})
+}
+
+func (m *MainUI) renderColabPathInput(c *ui.Context, pal Palette) {
+	vs := m.Svc.ViewState()
+	if !m.ColabPathDraftSynced {
+		m.ColabPathDraft = vs.ColabPath
+		m.ColabPathDraftSynced = true
+	}
+	ui.Column(c).FillWidth().Gap(6).Children(func() {
+		ui.Text(c, "colab 路径（可选）").FontSize(12.5).TextColor(pal.TextMuted)
+		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.TextInput(c, &m.ColabPathDraft).Placeholder("留空自动检测，例如 /Users/用户名/.pyenv/shims/colab").Grow(1)
+			SmallActionButton(c, pal, "保存并检测", nil, vs.IsCheckingEnv || vs.IsInstallingCLI, func() {
+				raw := m.ColabPathDraft
+				go func() {
+					if err := m.Svc.SetColabPath(raw); err != nil {
+						m.Svc.ShowToast(err.Error())
+						return
+					}
+					m.Svc.ShowToast("已保存 colab 路径并完成检测")
+				}()
+			})
+		})
+		hint := "填写可执行文件的完整路径；清空后保存可恢复自动检测。"
+		if runtime.GOOS == "windows" {
+			hint = "填写 Ubuntu 中的绝对路径，例如 /home/用户名/.local/bin/colab；清空后保存可恢复自动检测。"
+		}
+		ui.Text(c, hint).FontSize(11.5).TextColor(pal.TextMuted)
 	})
 }
 

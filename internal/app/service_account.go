@@ -3,6 +3,9 @@ package app
 import (
 	"context"
 	"fmt"
+	"os"
+	"path"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -11,10 +14,65 @@ import (
 	"github.com/LJMStark/Colab-Tools/internal/core"
 	"github.com/LJMStark/Colab-Tools/internal/doctor"
 	"github.com/LJMStark/Colab-Tools/internal/integrations"
+	"github.com/LJMStark/Colab-Tools/internal/runner"
 	"github.com/google/uuid"
 )
 
 // Navigation, Environment Doctor, Account Import & OAuth
+
+func (s *Service) SetColabPath(raw string) error {
+	configured := strings.TrimSpace(raw)
+	if strings.HasPrefix(configured, "~/") {
+		if runtime.GOOS == "windows" {
+			return fmt.Errorf("请填写 Ubuntu 中的绝对路径，例如 /home/用户名/.local/bin/colab")
+		}
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return err
+		}
+		configured = path.Join(home, strings.TrimPrefix(configured, "~/"))
+	}
+	if configured != "" && (!path.IsAbs(configured) || strings.ContainsAny(configured, "\x00\r\n")) {
+		return fmt.Errorf("请填写 colab 可执行文件的绝对路径")
+	}
+	s.mu.Lock()
+	if s.IsCheckingEnv || s.IsInstallingCLI {
+		s.mu.Unlock()
+		return fmt.Errorf("请等待当前环境检查或安装完成")
+	}
+	s.IsCheckingEnv = true
+	s.mu.Unlock()
+	s.notifyUI()
+	defer func() {
+		s.mu.Lock()
+		s.IsCheckingEnv = false
+		s.mu.Unlock()
+		s.notifyUI()
+	}()
+	probe := runner.NewOSRunner()
+	probe.SetColabPath(configured)
+	rep := doctor.Inspect(context.Background(), probe)
+	if configured != "" && !rep.ColabInstalled {
+		return fmt.Errorf("无法使用指定的 colab：%s", nonEmptyOrDefault(rep.DiagnosticDetail, rep.ColabBrokenReason))
+	}
+	s.mu.Lock()
+	previous := s.Settings.ColabPath
+	s.Settings.ColabPath = configured
+	s.mu.Unlock()
+	if err := s.saveSettingsSnapshotE(); err != nil {
+		s.mu.Lock()
+		s.Settings.ColabPath = previous
+		s.mu.Unlock()
+		return fmt.Errorf("保存 colab 路径失败：%w", err)
+	}
+	s.OSRunner.SetColabPath(configured)
+	s.Engine.InvalidateColabPathCache()
+	s.mu.Lock()
+	s.EnvReport = rep
+	s.CLIInstalled = rep.ColabInstalled
+	s.mu.Unlock()
+	return nil
+}
 
 func (s *Service) SetSection(sec MainSection) {
 	s.mutateAndNotify(func() {

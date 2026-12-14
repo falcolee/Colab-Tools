@@ -280,17 +280,25 @@ func (s *Service) OpenCloudTerminal(accountID string) {
 	}
 }
 
-func pickAvailableLocalPort(preferred int, used map[int]bool) int {
-	isFree := func(p int) bool {
-		if p < 1024 || p > 65535 || used[p] {
-			return false
-		}
-		ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", p))
+func pickAvailableLocalPort(bindHost string, preferred int, used map[int]bool) int {
+	// macOS lets a 0.0.0.0 wildcard bind coexist with an existing 127.0.0.1 listener on the same
+	// port (SO_REUSEADDR), so a LAN bind must also require loopback to be free.
+	bindable := func(host string, p int) bool {
+		ln, err := net.Listen("tcp", fmt.Sprintf("%s:%d", host, p))
 		if err != nil {
 			return false
 		}
 		_ = ln.Close()
 		return true
+	}
+	isFree := func(p int) bool {
+		if p < 1024 || p > 65535 || used[p] {
+			return false
+		}
+		if !bindable(bindHost, p) {
+			return false
+		}
+		return bindHost == "127.0.0.1" || bindable("127.0.0.1", p)
 	}
 	if isFree(preferred) {
 		return preferred
@@ -300,12 +308,39 @@ func pickAvailableLocalPort(preferred int, used map[int]bool) int {
 			return preferred + offset
 		}
 	}
-	if ln, err := net.Listen("tcp", "127.0.0.1:0"); err == nil {
+	if ln, err := net.Listen("tcp", bindHost+":0"); err == nil {
 		addr := ln.Addr().(*net.TCPAddr)
 		_ = ln.Close()
 		return addr.Port
 	}
 	return preferred
+}
+
+// tunnelBindHost returns the listener address for an account's encrypted tunnel.
+// 0.0.0.0 is a plain local bind for ssh -L (GatewayPorts only governs -R), so no server change
+// is needed. It still exposes an unauthenticated canvas to the whole LAN, hence opt-in.
+func (s *Service) tunnelBindHost(acc core.AccountProfile) string {
+	if acc.AllowLANAccess {
+		return "0.0.0.0"
+	}
+	return "127.0.0.1"
+}
+
+// lanShareURL returns the first non-loopback IPv4 address so the user can type a phone-friendly
+// URL. Empty when no LAN interface is up; callers fall back to loopback wording.
+func lanShareURL(port int) string {
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return ""
+	}
+	for _, addr := range addrs {
+		ipNet, ok := addr.(*net.IPNet)
+		if !ok || ipNet.IP.IsLoopback() || ipNet.IP.To4() == nil {
+			continue
+		}
+		return fmt.Sprintf("http://%s:%d", ipNet.IP.String(), port)
+	}
+	return ""
 }
 
 func (s *Service) startSSHTunnelInternalWithPreferredPort(accountID, expectedEndpoint string, preferredPort int) (int, *tunnelStderrBuffer, error) {
@@ -359,6 +394,7 @@ func (s *Service) startSSHTunnelInternalWithPreferredPort(accountID, expectedEnd
 	if expectedEndpoint != "" && rt.ActiveEndpoint != expectedEndpoint {
 		return 0, nil, context.Canceled
 	}
+	bindHost := s.tunnelBindHost(acc)
 	effAcc := core.SessionEffectiveProfile(acc, rt)
 	remotePort := effAcc.RemoteServicePort
 	if rt.DetectedServicePort != nil {
@@ -368,7 +404,7 @@ func (s *Service) startSSHTunnelInternalWithPreferredPort(accountID, expectedEnd
 	if preferredPort >= 1024 && preferredPort <= 65535 {
 		targetLocalPort = preferredPort
 	}
-	localPort := pickAvailableLocalPort(targetLocalPort, usedPorts)
+	localPort := pickAvailableLocalPort(bindHost, targetLocalPort, usedPorts)
 	adcPath, adcErr := s.writeEphemeralADC(acc, "ssh-adc",
 		"无法读取该账号的隔离凭据（请去「账号」页重新授权）",
 		"无法创建临时凭据文件，已取消建立通道",
@@ -377,7 +413,7 @@ func (s *Service) startSSHTunnelInternalWithPreferredPort(accountID, expectedEnd
 	if adcErr != nil {
 		return 0, nil, adcErr
 	}
-	proc, errBuf, err := starter(s.OSRunner, acc, localPort, remotePort, adcPath)
+	proc, errBuf, err := starter(s.OSRunner, acc, bindHost, localPort, remotePort, adcPath)
 	if err != nil {
 		if adcPath != "" {
 			vault.ShredAndRemove(adcPath)

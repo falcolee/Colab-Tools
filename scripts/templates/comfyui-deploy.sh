@@ -10,8 +10,9 @@ set -euo pipefail
 COMFY_RECIPE="${COMFY_RECIPE:-h3}"                # h3 | general
 SERVICE_PORT="${SERVICE_PORT:-8188}"
 WORKLOAD_KIND="${WORKLOAD_KIND:-video}"
-H3_VARIANT="${H3_VARIANT:-flash}"                 # flash | original | flash_gguf | custom
+H3_VARIANT="${H3_VARIANT:-flash}"                 # flash | original | ultra | flash_gguf | custom
 H3_GGUF_QUANT="${H3_GGUF_QUANT:-Q4_K_M}"          # Q4_K_M | Q6_K | Q8_0
+H3_ULTRA_UPSCALE="${H3_ULTRA_UPSCALE:-0}"           # 1 = 安装可选 SeedVR2 视频超分（额外约 10GB）
 H3_CUSTOM_HF_REPO="${H3_CUSTOM_HF_REPO:-}"
 H3_CUSTOM_HF_FILES="${H3_CUSTOM_HF_FILES:-}"
 H3_DRIVE_ONLY="${H3_DRIVE_ONLY:-0}"
@@ -65,7 +66,8 @@ fi
 
 if [ "$COMFY_RECIPE" = "h3" ]; then
   case "$H3_VARIANT" in
-    original)   WORKLOAD_NAME="H3 原版 (31B)" ;;
+    original)   WORKLOAD_NAME="H3 原版 (31B · FP8)" ;;
+    ultra)      WORKLOAD_NAME="H3 Ultra (31B · BF16)" ;;
     flash_gguf) WORKLOAD_NAME="H3 Flash 轻量 (${H3_GGUF_QUANT})" ;;
     custom)     WORKLOAD_NAME="H3 自定义模型" ;;
     *)          WORKLOAD_NAME="H3 Flash 极速版" ;;
@@ -216,6 +218,13 @@ if [ "$COMFY_RECIPE" = "h3" ]; then
     ensure_node ComfyUI-HyperFlow-Flash https://github.com/Video-Rebirth/ComfyUI-HyperFlow-Flash.git
     ensure_node comfyui_hyperflow_int8_nodes https://github.com/BennyDaBall930/comfyui_hyperflow_int8_nodes.git
     ensure_node ComfyUI-GGUF https://github.com/city96/ComfyUI-GGUF.git
+  fi
+  # 视频超分默认不装：7B 权重约 10GB，且会常驻显存与主模型抢卡。
+  if [ "${H3_ULTRA_UPSCALE:-0}" = "1" ]; then
+    ensure_node ComfyUI-SeedVR2_VideoUpscaler https://github.com/numz/ComfyUI-SeedVR2_VideoUpscaler.git "安装可选组件 SeedVR2 超分失败"
+    if [ -f "$COMFY_DIR/custom_nodes/ComfyUI-SeedVR2_VideoUpscaler/requirements.txt" ]; then
+      pip install -q -r "$COMFY_DIR/custom_nodes/ComfyUI-SeedVR2_VideoUpscaler/requirements.txt" || true
+    fi
   fi
 fi
 
@@ -482,8 +491,23 @@ PY
     fi
   }
 
+  if [ "$H3_VARIANT" = "ultra" ]; then
+    DISK_FREE_GB="$(df -BG --output=avail /content 2>/dev/null | tail -n 1 | tr -dc '0-9' || true)"
+    if [ -n "$DISK_FREE_GB" ] && [ "$DISK_FREE_GB" -lt 115 ] 2>/dev/null; then
+      fail_deploy "H3 Ultra 需要约 115GB 内部盘（BF16 主模型 37GB + 另一路权重 + 文本编码器 25GB + VAE + 输出），当前仅剩余 ${DISK_FREE_GB}GB。请删除旧权重或换用「H3 原版 (31B · FP8)」。"
+    fi
+    VRAM_TOTAL_MB="$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits 2>/dev/null | head -n 1 | tr -d '[:space:]' || true)"
+    if [ -n "$VRAM_TOTAL_MB" ] && [ "$VRAM_TOTAL_MB" -lt 71680 ] 2>/dev/null; then
+      fail_deploy "H3 Ultra 的 BF16 主模型需要至少 70GB 显存，当前仅 $((${VRAM_TOTAL_MB}/1024))GB。请关机重抢 A100 80GB / G4 / H100，或换用「H3 原版 (31B · FP8)」。"
+    fi
+  fi
+
   write_status "准备底座" "35%" "拷到本地盘" "0.35" "true" "文本编码器与音视频 VAE（约 21.5GB）…"
-  sync_or_download "text_encoders" "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors" "Comfy-Org/MiniMax-H3" "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors" "1"
+  if [ "$H3_VARIANT" = "ultra" ]; then
+    sync_or_download "text_encoders" "qwen3vl_32b_minimax_h3_int8_convrot.safetensors" "Comfy-Org/MiniMax-H3" "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors" "1"
+  else
+    sync_or_download "text_encoders" "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors" "Comfy-Org/MiniMax-H3" "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors" "1"
+  fi
   sync_or_download "vae" "minimax_h3_video_vae_fp16.safetensors" "Comfy-Org/MiniMax-H3" "vae/minimax_h3_video_vae_fp16.safetensors" "1"
   sync_or_download "vae" "minimax_h3_audio_vae_fp32.safetensors" "Comfy-Org/MiniMax-H3" "vae/minimax_h3_audio_vae_fp32.safetensors" "1"
 
@@ -494,6 +518,13 @@ PY
     original)
       ACTUAL_FL2VA_MODEL="minimax_h3_fl2va_pruned_fp8_scaled.safetensors"
       ACTUAL_REF2VA_MODEL="minimax_h3_ref2va_pruned_fp8_scaled.safetensors"
+      sync_or_download "diffusion_models" "$ACTUAL_FL2VA_MODEL" "Comfy-Org/MiniMax-H3" "diffusion_models/${ACTUAL_FL2VA_MODEL}" "0"
+      sync_or_download "diffusion_models" "$ACTUAL_REF2VA_MODEL" "Comfy-Org/MiniMax-H3" "diffusion_models/${ACTUAL_REF2VA_MODEL}" "0"
+      ;;
+    ultra)
+      # 同一个 pruned 架构的 BF16 档：不做 8-bit 量化，画质最接近未裁剪原版 33B。
+      ACTUAL_FL2VA_MODEL="minimax_h3_fl2va_pruned_bf16.safetensors"
+      ACTUAL_REF2VA_MODEL="minimax_h3_ref2va_pruned_bf16.safetensors"
       sync_or_download "diffusion_models" "$ACTUAL_FL2VA_MODEL" "Comfy-Org/MiniMax-H3" "diffusion_models/${ACTUAL_FL2VA_MODEL}" "0"
       sync_or_download "diffusion_models" "$ACTUAL_REF2VA_MODEL" "Comfy-Org/MiniMax-H3" "diffusion_models/${ACTUAL_REF2VA_MODEL}" "0"
       ;;
@@ -1062,7 +1093,9 @@ if variant == "flash":
 elif variant == "flash_gguf":
     preferred, starter_name = gguf_prefs, f"01_H3_GGUF_{gguf_quant}_起步模板.json"
 elif variant == "original":
-    preferred, starter_name = [comfy_dir / "templates" / "video_minimax_h3_i2v.json"], "01_H3_原版31B_起步模板.json"
+    preferred, starter_name = [comfy_dir / "templates" / "video_minimax_h3_i2v.json"], "01_H3_原版31B_FP8_起步模板.json"
+elif variant == "ultra":
+    preferred, starter_name = [comfy_dir / "templates" / "video_minimax_h3_i2v.json"], "01_H3_Ultra31B_BF16_起步模板.json"
 else:
     preferred = gguf_prefs if fl2va_model.lower().endswith(".gguf") else int8_prefs
     starter_name = "01_H3_自定义_起步模板.json"
@@ -1155,6 +1188,13 @@ COMFY_ARGS=(
   --output-directory "$OUTPUT_DIR"
   --disable-auto-launch
 )
+
+if [ "$COMFY_RECIPE" = "h3" ] && [ "$H3_VARIANT" = "ultra" ]; then
+  # Ultra 主模型 37GB BF16 + 文本编码器 25GB，加载峰值靠满 80GB 卡。
+  # 留 8GB 余量给 VAE 与激活值，避免扩散阶段 OOM；模型切换由 ComfyUI 自行卸载。
+  COMFY_ARGS+=(--reserve-vram 8)
+  echo "[gpu] H3 Ultra BF16 weights detected, reserving 8GB VRAM headroom"
+fi
 
 if [ "$COMFY_RECIPE" = "h3" ] && [ "$H3_VARIANT" = "flash" ]; then
   VRAM_MB="$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits 2>/dev/null | head -n 1 | tr -d '[:space:]' || true)"
