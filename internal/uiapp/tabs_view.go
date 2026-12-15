@@ -681,19 +681,6 @@ func (m *MainUI) renderSettingsPage(c *ui.Context, pal Palette) {
 					},
 				)
 
-				if acc.H3Variant == core.H3VariantUltra {
-					settingSwitchRow(c, pal,
-						"Ultra 附带 SeedVR2 视频超分",
-						"额外下载约 10GB 的 7B 超分模型；首次使用才下载，加载后与主模型争显存。默认关闭以保证 BF16 主模型跑满整卡。",
-						12.5, 500, 11.5, 10, true, acc.H3UltraUpscale,
-						func(v bool) {
-							m.updateAccount(acc, func(cp *core.AccountProfile) { cp.H3UltraUpscale = v })
-							m.Svc.ShowToast("已保存超分选项，下次部署生效")
-						},
-					)
-					ui.Box(c).FillWidth().Height(1).Background(pal.Divider)
-				}
-
 				settingSwitchRow(c, pal,
 					"允许局域网访问 ComfyUI",
 					"开启后手机、平板、同 Wi-Fi 的其他电脑都能打开本机通道端口；未开启时只有这台电脑能连。不会暴露到公网。",

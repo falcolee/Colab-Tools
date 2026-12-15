@@ -363,11 +363,8 @@ func (m *MainUI) bentoCurrentTask(c *ui.Context, pal Palette, acc core.AccountPr
 	case core.RecipeH3Video:
 		switch displayAcc.H3Variant {
 		case core.H3VariantOriginal:
-			taskTitle = "H3 原版 (31B · FP8)"
-			taskFoot = "31B 双权重 · 20GB 主模型 · 需 A100 高配 / G4 / H100"
-		case core.H3VariantUltra:
-			taskTitle = "H3 Ultra (31B · BF16)"
-			taskFoot = "31B 满血 BF16 · 37GB 主模型 · 超分可选 · 需 A100 80G"
+			taskTitle = "H3 原版 (31B)"
+			taskFoot = "31B 满血双权重 · 画质最高"
 		case core.H3VariantFlashGGUF:
 			taskTitle = "轻量 GGUF"
 			taskFoot = fmt.Sprintf("24G L4 友好 · %s 精度", displayAcc.H3GGUFQuant)
@@ -504,8 +501,7 @@ func (m *MainUI) renderTaskPickerPopover(c *ui.Context, pal Palette, anchor ui.E
 				heading: "视频创作（ComfyUI）",
 				items: []taskPickerItem{
 					{"H3 Flash 极速版", "6 步快出片 · 24G+ 显卡推荐", pal.Amber, core.RecipeH3Video, core.H3VariantFlash},
-					{"H3 原版 (31B · FP8)", "FP8 双权重 · 需 A100 高配 / G4 / H100", pal.Amber, core.RecipeH3Video, core.H3VariantOriginal},
-					{"H3 Ultra (31B · BF16)", "满血 BF16 + 可选 SeedVR2 超分 · 需 A100 80G", pal.Emerald, core.RecipeH3Video, core.H3VariantUltra},
+					{"H3 原版 (31B)", "满血双权重 · 需 A100 高配 / G4 / H100", pal.Amber, core.RecipeH3Video, core.H3VariantOriginal},
 					{"轻量 GGUF", "8–15GB 显存 · 适配 L4 / T4 省点", pal.Amber, core.RecipeH3Video, core.H3VariantFlashGGUF},
 					{"自定义 H3", "指定 HF 仓库权重或仅用 Drive 现成模型", pal.Amber, core.RecipeH3Video, core.H3VariantCustom},
 					{"通用 ComfyUI", "纯净画布 · 自由安装节点与工作流", pal.Violet, core.RecipeComfyUIGeneral, ""},
@@ -1373,8 +1369,7 @@ func (m *MainUI) renderGPUOverridesCard(c *ui.Context, pal Palette, acc core.Acc
 				}
 				modeOpts := []modeOpt{
 					{"H3 Flash", rule.DeployRecipe == core.RecipeH3Video && rule.H3Variant == core.H3VariantFlash, core.RecipeH3Video, core.H3VariantFlash, false},
-					{"H3 原版 31B FP8", rule.DeployRecipe == core.RecipeH3Video && rule.H3Variant == core.H3VariantOriginal, core.RecipeH3Video, core.H3VariantOriginal, false},
-					{"H3 Ultra 31B BF16", rule.DeployRecipe == core.RecipeH3Video && rule.H3Variant == core.H3VariantUltra, core.RecipeH3Video, core.H3VariantUltra, false},
+					{"H3 原版 31B", rule.DeployRecipe == core.RecipeH3Video && rule.H3Variant == core.H3VariantOriginal, core.RecipeH3Video, core.H3VariantOriginal, false},
 					{"轻量 GGUF", rule.DeployRecipe == core.RecipeH3Video && rule.H3Variant == core.H3VariantFlashGGUF, core.RecipeH3Video, core.H3VariantFlashGGUF, false},
 					{"自定义 H3", rule.DeployRecipe == core.RecipeH3Video && rule.H3Variant == core.H3VariantCustom, core.RecipeH3Video, core.H3VariantCustom, false},
 					{"通用 ComfyUI", rule.DeployRecipe == core.RecipeComfyUIGeneral, core.RecipeComfyUIGeneral, "", false},

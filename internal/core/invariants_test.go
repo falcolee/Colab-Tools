@@ -168,10 +168,10 @@ func TestLoadAppSettingsPreservesDefaultsForOmittedKeys(t *testing.T) {
 	}
 }
 
-// Ultra is a copy of the 31B Original tier with BF16 weights, so every place that gates the
-// high-tier H3 pool must accept it. Missing one would silently offer Ultra a card it cannot run.
-func TestUltraVariantSharesHighTierGating(t *testing.T) {
-	for _, variant := range []H3Variant{H3VariantOriginal, H3VariantUltra} {
+// The 31B Original tier must only run on G4 / A100-80 / H100. Losing a case here would silently
+// offer it a card whose VRAM cannot hold the 21GB diffusion weights plus the text encoder.
+func TestHighTierH3Gating(t *testing.T) {
+	for _, variant := range []H3Variant{H3VariantOriginal} {
 		acc := NewDefaultAccountProfile("t", "t@example.com", TierAIUltra, AuthSystemDefaultOAuth2)
 		acc.DeployRecipe = RecipeH3Video
 		acc.EnableLLMModule = false

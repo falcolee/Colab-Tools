@@ -340,7 +340,7 @@ func TestMainConsoleInteractionsAndAllTabs(t *testing.T) {
 	if err := idleTester.Click("切换任务方案"); err != nil {
 		t.Fatalf("open task picker for H3 原版 failed: %v", err)
 	}
-	if err := idleTester.Click("H3 原版 (31B · FP8)"); err != nil {
+	if err := idleTester.Click("H3 原版 (31B)"); err != nil {
 		t.Fatalf("click H3 原版 failed: %v", err)
 	}
 	if acc, _ := idleSvc.SelectedAccount(); acc.H3Variant != core.H3VariantOriginal {
@@ -1452,7 +1452,7 @@ func TestTaskPickerPopoverRenderAndSelection(t *testing.T) {
 	m.ForceTheme = "dark"
 	m.ShowTaskPicker = true
 	tt := ui.NewTester(m.View, 1160, 760)
-	for _, want := range []string{"视频创作（ComfyUI）", "大模型与编程代理", "其他", "H3 Flash 极速版", "H3 原版 (31B · FP8)", "H3 Ultra (31B · BF16)", "轻量 GGUF", "自定义 H3", "通用 ComfyUI", "大模型代理", "纯开机"} {
+	for _, want := range []string{"视频创作（ComfyUI）", "大模型与编程代理", "其他", "H3 Flash 极速版", "H3 原版 (31B)", "轻量 GGUF", "自定义 H3", "通用 ComfyUI", "大模型代理", "纯开机"} {
 		if !tt.HasText(want) {
 			t.Fatalf("missing %q in open task picker popover: %q", want, tt.Texts())
 		}

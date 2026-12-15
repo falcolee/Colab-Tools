@@ -311,31 +311,3 @@ mod.save_custom_nodes_snapshot()`, scriptPath)
 		t.Fatalf("expected only UserCustomNode in flash_gguf snapshot, got %v", ggufNodes)
 	}
 }
-
-// The Ultra variant must stay a genuine second 31B tier: BF16 pruned weights, the INT8 text
-// encoder, and the same starter workflow as Original. A silent rename of any of these filenames
-// would deploy a model that does not exist on HuggingFace.
-func TestComfyUIDeployUltraVariantContract(t *testing.T) {
-	for _, want := range []string{
-		"ultra)",
-		`ACTUAL_FL2VA_MODEL="minimax_h3_fl2va_pruned_bf16.safetensors"`,
-		`ACTUAL_REF2VA_MODEL="minimax_h3_ref2va_pruned_bf16.safetensors"`,
-		"qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
-		`ultra)      WORKLOAD_NAME="H3 Ultra (31B · BF16)"`,
-		"01_H3_Ultra31B_BF16_起步模板.json",
-		`COMFY_ARGS+=(--reserve-vram 8)`,
-	} {
-		if !strings.Contains(ComfyUIDeployScript, want) {
-			t.Errorf("comfyui-deploy.sh missing Ultra contract snippet %q", want)
-		}
-	}
-	// Ultra must keep the fp8 tier intact for users who cannot fit BF16.
-	if !strings.Contains(ComfyUIDeployScript, `ACTUAL_FL2VA_MODEL="minimax_h3_fl2va_pruned_fp8_scaled.safetensors"`) {
-		t.Error("comfyui-deploy.sh lost the Original FP8 weights")
-	}
-	// SeedVR2 stays opt-in: an unconditional clone would add ~10GB to every Ultra deploy.
-	if strings.Contains(ComfyUIDeployScript, `ensure_node ComfyUI-SeedVR2_VideoUpscaler https://github.com/numz/ComfyUI-SeedVR2_VideoUpscaler.git "`) &&
-		!strings.Contains(ComfyUIDeployScript, `${H3_ULTRA_UPSCALE:-0}`) {
-		t.Error("SeedVR2 must be gated behind H3_ULTRA_UPSCALE")
-	}
-}

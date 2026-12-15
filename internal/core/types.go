@@ -425,7 +425,7 @@ const (
 
 var (
 	deployRecipeLabels = map[DeployRecipe]string{RecipeH3Video: "H3 视频模型", RecipeComfyUIGeneral: "通用 ComfyUI", RecipeLLMProxy: "大模型代理"}
-	h3VariantLabels    = map[H3Variant]string{H3VariantOriginal: "H3 原版 (31B)", H3VariantUltra: "H3 Ultra (31B · BF16)", H3VariantFlashGGUF: "H3 Flash 轻量 GGUF", H3VariantCustom: "自定义 / 仅用 Drive"}
+	h3VariantLabels    = map[H3Variant]string{H3VariantOriginal: "H3 原版 (31B)", H3VariantFlashGGUF: "H3 Flash 轻量 GGUF", H3VariantCustom: "自定义 / 仅用 Drive"}
 	gpuStrategyLabels  = map[GPUStrategyMode]string{GPUStrategyEcoSaver: "省点模式", GPUStrategyCustom: "高级自定义"}
 )
 
@@ -440,7 +440,6 @@ type H3Variant string
 const (
 	H3VariantFlash     H3Variant = "flash"      // HyperFlow H3 Flash 13.7B INT8 fast
 	H3VariantOriginal  H3Variant = "original"   // Official MiniMax H3 31B (pruned FP8)
-	H3VariantUltra     H3Variant = "ultra"      // 31B same architecture, pruned BF16 + INT8 text encoder + SeedVR2
 	H3VariantFlashGGUF H3Variant = "flash_gguf" // HyperFlow H3 Flash GGUF (24GB L4 friendly)
 	H3VariantCustom    H3Variant = "custom"     // Custom HuggingFace repo/files or Drive-only
 )
@@ -512,9 +511,6 @@ func BuildDeployEnv(acc AccountProfile) (map[string]string, error) {
 		driveOnly := acc.H3Variant == H3VariantCustom && acc.H3DriveOnly
 		env["H3_DRIVE_ONLY"] = bool01(driveOnly)
 		env["H3_ENABLE_SOL_ATTN"] = "1"
-		if acc.H3Variant == H3VariantUltra {
-			env["H3_ULTRA_UPSCALE"] = bool01(acc.H3UltraUpscale)
-		}
 		if acc.H3Variant == H3VariantCustom && !driveOnly {
 			repo := strings.TrimSpace(acc.H3CustomHFRepo)
 			files := SanitizeCustomHFFiles(acc.H3CustomHFFiles)
@@ -662,12 +658,9 @@ func isH3VideoRecipe(acc AccountProfile) bool {
 	return !acc.EnableLLMModule && acc.DeployRecipe == RecipeH3Video
 }
 
-// IsHighTierH3 reports the 31B weight classes that only run on G4 / A100 / H100.
+// IsHighTierH3 reports the 31B weight class that only runs on G4 / A100 / H100.
 func (acc AccountProfile) IsHighTierH3() bool {
-	if !isH3VideoRecipe(acc) {
-		return false
-	}
-	return acc.H3Variant == H3VariantOriginal || acc.H3Variant == H3VariantUltra
+	return isH3VideoRecipe(acc) && acc.H3Variant == H3VariantOriginal
 }
 
 // IsSmallVRAMHardware reports whether the hardware label refers to a small-VRAM GPU (L4 or T4).
@@ -678,24 +671,21 @@ func IsSmallVRAMHardware(hardware string) bool {
 // GPUOverrideRule maps one or more target accelerators to an alternate deployment preset
 // without altering the account's default next-boot preset.
 type GPUOverrideRule struct {
-	ID              string              `json:"id"`
-	Accelerators    []AcceleratorOption `json:"accelerators"`
-	DeployRecipe    DeployRecipe        `json:"deployRecipe"`
-	H3Variant       H3Variant           `json:"h3Variant,omitempty"`
-	H3GGUFQuant     string              `json:"h3GGUFQuant,omitempty"`
-	H3CustomHFRepo  string              `json:"h3CustomHFRepo,omitempty"`
-	H3CustomHFFiles string              `json:"h3CustomHFFiles,omitempty"`
-	H3DriveOnly     bool                `json:"h3DriveOnly,omitempty"`
-	// H3UltraUpscale installs the optional SeedVR2 video upscaler (~10GB). Off by default so the
-	// main model keeps the whole card; it competes for VRAM once loaded.
-	H3UltraUpscale    bool   `json:"h3UltraUpscale,omitempty"`
-	LLMPreset         string `json:"llmPreset,omitempty"`
-	LLMHFRepo         string `json:"llmHFRepo,omitempty"`
-	LLMModelAlias     string `json:"llmModelAlias,omitempty"`
-	LLMModelFile      string `json:"llmModelFile,omitempty"`
-	LLMContextSize    int    `json:"llmContextSize,omitempty"`
-	DriveScriptPath   string `json:"driveScriptPath,omitempty"`
-	RemoteServicePort int    `json:"remoteServicePort,omitempty"`
+	ID                string              `json:"id"`
+	Accelerators      []AcceleratorOption `json:"accelerators"`
+	DeployRecipe      DeployRecipe        `json:"deployRecipe"`
+	H3Variant         H3Variant           `json:"h3Variant,omitempty"`
+	H3GGUFQuant       string              `json:"h3GGUFQuant,omitempty"`
+	H3CustomHFRepo    string              `json:"h3CustomHFRepo,omitempty"`
+	H3CustomHFFiles   string              `json:"h3CustomHFFiles,omitempty"`
+	H3DriveOnly       bool                `json:"h3DriveOnly,omitempty"`
+	LLMPreset         string              `json:"llmPreset,omitempty"`
+	LLMHFRepo         string              `json:"llmHFRepo,omitempty"`
+	LLMModelAlias     string              `json:"llmModelAlias,omitempty"`
+	LLMModelFile      string              `json:"llmModelFile,omitempty"`
+	LLMContextSize    int                 `json:"llmContextSize,omitempty"`
+	DriveScriptPath   string              `json:"driveScriptPath,omitempty"`
+	RemoteServicePort int                 `json:"remoteServicePort,omitempty"`
 }
 
 func CloneGPUOverrideRules(rules []GPUOverrideRule) []GPUOverrideRule {
@@ -943,7 +933,7 @@ func SmartQueueTargets(acc AccountProfile) []AcceleratorOption {
 	high := acc.HasHighTierGPU()
 	if isH3VideoRecipe(acc) {
 		switch acc.H3Variant {
-		case H3VariantOriginal, H3VariantUltra:
+		case H3VariantOriginal:
 			if high {
 				return appendOverrideCompatible([]AcceleratorOption{AccG4, AccA100High, AccH100})
 			}
@@ -967,7 +957,7 @@ func ecoSaverQueueTargets(acc AccountProfile) []AcceleratorOption {
 	}
 	if isH3VideoRecipe(acc) {
 		switch acc.H3Variant {
-		case H3VariantOriginal, H3VariantUltra:
+		case H3VariantOriginal:
 			if acc.HasHighTierGPU() {
 				return []AcceleratorOption{AccA100High, AccG4}
 			}
@@ -1005,7 +995,7 @@ func EffectiveFallback(acc AccountProfile) (enabled bool, afterRounds int, targe
 		}
 		if isH3VideoRecipe(acc) {
 			switch acc.H3Variant {
-			case H3VariantOriginal, H3VariantUltra:
+			case H3VariantOriginal:
 				eff, matched := ResolveProfileForAccelerator(acc, AccL4)
 				return acc.AllowCrossModelFallback || (matched != nil && !(isH3VideoRecipe(eff) && eff.IsHighTierH3())), 2, AccL4
 			case H3VariantFlashGGUF:
@@ -1190,19 +1180,16 @@ type AccountProfile struct {
 	EnableLLMModule      bool                `json:"enableLLMModule"`
 
 	// Built-in Video / H3 One-Click Deployment & Google Drive Sync
-	DeployRecipe    DeployRecipe `json:"deployRecipe,omitempty"`
-	H3Variant       H3Variant    `json:"h3Variant,omitempty"`
-	H3GGUFQuant     string       `json:"h3GGUFQuant,omitempty"`
-	H3CustomHFRepo  string       `json:"h3CustomHFRepo,omitempty"`
-	H3CustomHFFiles string       `json:"h3CustomHFFiles,omitempty"`
-	H3DriveOnly     bool         `json:"h3DriveOnly,omitempty"`
-	// H3UltraUpscale installs the optional SeedVR2 video upscaler (~10GB). Off by default so the
-	// main model keeps the whole card; it competes for VRAM once loaded.
-	H3UltraUpscale             bool   `json:"h3UltraUpscale,omitempty"`
-	UseGoogleDrive             bool   `json:"useGoogleDrive"`
-	DriveModelsDir             string `json:"driveModelsDir,omitempty"`
-	DriveOutputDir             string `json:"driveOutputDir,omitempty"`
-	RestoreCustomNodesSnapshot bool   `json:"restoreCustomNodesSnapshot,omitempty"`
+	DeployRecipe               DeployRecipe `json:"deployRecipe,omitempty"`
+	H3Variant                  H3Variant    `json:"h3Variant,omitempty"`
+	H3GGUFQuant                string       `json:"h3GGUFQuant,omitempty"`
+	H3CustomHFRepo             string       `json:"h3CustomHFRepo,omitempty"`
+	H3CustomHFFiles            string       `json:"h3CustomHFFiles,omitempty"`
+	H3DriveOnly                bool         `json:"h3DriveOnly,omitempty"`
+	UseGoogleDrive             bool         `json:"useGoogleDrive"`
+	DriveModelsDir             string       `json:"driveModelsDir,omitempty"`
+	DriveOutputDir             string       `json:"driveOutputDir,omitempty"`
+	RestoreCustomNodesSnapshot bool         `json:"restoreCustomNodesSnapshot,omitempty"`
 
 	// Built-in LLM Proxy optional overrides (empty uses generic open defaults)
 	LLMPreset      string `json:"llmPreset,omitempty"`
@@ -1349,7 +1336,7 @@ func sanitizeLLMFields(preset, repo, alias, file string, ctx int) (string, strin
 
 func sanitizeH3Fields(variant *H3Variant, quant *string) {
 	switch *variant {
-	case H3VariantFlash, H3VariantOriginal, H3VariantUltra, H3VariantFlashGGUF, H3VariantCustom:
+	case H3VariantFlash, H3VariantOriginal, H3VariantFlashGGUF, H3VariantCustom:
 	default:
 		*variant = H3VariantFlash
 	}
@@ -2172,8 +2159,6 @@ func (rt AccountRuntimeState) HasVRAMWarningForRecipe(acc AccountProfile) (bool,
 	switch acc.H3Variant {
 	case H3VariantOriginal:
 		return true, fmt.Sprintf("当前是 %s（%.1f GB 显存），跑不动 H3 原版 (31B)。建议改用「H3 Flash 轻量 GGUF」或关机重抢 G4/A100/H100。", rt.ShortGPUName(), vramGB)
-	case H3VariantUltra:
-		return true, fmt.Sprintf("当前是 %s（%.1f GB 显存），跑不动 H3 Ultra (31B BF16)。Ultra 需要至少 70 GB 显存与约 115 GB 内部盘，建议关机重抢 A100 80GB / G4 / H100。", rt.ShortGPUName(), vramGB)
 	case H3VariantFlash:
 		if rt.VRAMTotalMB > 0 && rt.VRAMTotalMB <= 17000 {
 			return true, fmt.Sprintf("当前 %s 显存仅 %.1f GB，跑 H3 Flash 极速版易爆显存，建议换「H3 Flash 轻量 GGUF」。", rt.ShortGPUName(), vramGB)
